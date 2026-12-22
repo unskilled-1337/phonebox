@@ -1,0 +1,62 @@
+name: PhoneBox iPhone IPA Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout PhoneBox
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Show Xcode Version
+        run: xcodebuild -version
+
+      - name: Generate Xcode Project
+        working-directory: ios/PhoneBox
+        run: xcodegen generate
+
+      - name: Build iPhone App
+        working-directory: ios/PhoneBox
+        run: |
+          xcodebuild \
+            -project PhoneBox.xcodeproj \
+            -scheme PhoneBox \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Create unsigned IPA
+        working-directory: ios/PhoneBox
+        run: |
+          set -e
+          mkdir -p Payload
+          APP="build/Build/Products/Release-iphoneos/PhoneBox.app"
+          test -d "$APP"
+          test -f "$APP/www/index.html"
+          cp -R "$APP" Payload/
+          zip -qry PhoneBox.ipa Payload
+          ls -lh PhoneBox.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoneBox-iPhone
+          path: ios/PhoneBox/PhoneBox.ipa
+          if-no-files-found: error
+          retention-days: 7
